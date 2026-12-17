@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top-up modal with QRIS</title>
+<meta name="claude:search" content="A dark account-balance screen with an Add credit dialog where a person picks a payment method: bank virtual account, QRIS or crypto. Choosing QRIS converts the dollar amount to rupiah with the fee, then shows a scannable QR with a countdown and a status check. Similar to a wallet top-up or checkout modal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef1f0,#0b0d0e);--panel:light-dark(#ffffff,#141719);--card:light-dark(#f6f8f7,#191d20);
+  --line:light-dark(#dfe4e2,#2a2f33);--ink:light-dark(#101415,#eceff0);--mute:light-dark(#5d6669,#949ca0);
+  --acc:light-dark(#08875a,#22d48f);--accbg:light-dark(#e4f6ee,#0f2a20);--btn:light-dark(#08875a,#0d7a55);--btnink:#fff;
+  --warn:light-dark(#a35a00,#ffb55c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* halaman belakang (contoh dashboard) */
+.app{padding:24px max(4vw,16px);max-width:1100px;margin:auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top b{font-size:18px}
+.bal{margin-top:28px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+.bal small{color:var(--mute)}
+.bal strong{display:block;font-size:clamp(36px,7vw,52px);line-height:1.05;letter-spacing:-.02em}
+.open{background:var(--btn);color:var(--btnink);border:0;border-radius:10px;padding:12px 18px;font-weight:600;min-height:44px}
+.hist{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px 24px}
+.hist div{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);gap:12px}
+.hist div:last-child{border:0}
+.hist span{color:var(--mute)}
+.demo{color:var(--mute);font-size:13px;margin-top:10px}
+
+/* modal */
+.back{position:fixed;inset:0;background:rgb(0 0 0/.55);display:grid;place-items:start center;overflow-y:auto;padding:24px 12px}
+.back[hidden]{display:none}
+.modal{width:min(540px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 20px 20px;box-shadow:0 30px 80px rgb(0 0 0/.35)}
+.head{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.head h2{margin:0;font-size:20px;font-weight:600}
+.head p{margin:4px 0 0;color:var(--mute)}
+.x{background:none;border:0;width:44px;height:44px;margin:-10px -10px 0 0;border-radius:10px;display:grid;place-items:center}
+.x:hover{background:var(--card)}
+h3{font-size:16px;font-weight:600;margin:22px 0 10px}
+.m{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.m svg{grid-row:span 2;margin-top:2px;color:var(--mute)}
+.m b{font-weight:600}
+.m em{font-style:normal;font-size:13px;color:var(--mute);text-align:right}
+.m span{grid-column:2/4;color:var(--mute);font-size:15px}
+.m[aria-checked=true]{border-color:var(--acc);background:var(--accbg)}
+.m[aria-checked=true] svg{color:var(--acc)}
+.tag{font-size:11px;font-weight:600;background:var(--acc);color:light-dark(#fff,#04170f);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chip{min-height:40px;border:1px solid var(--line);background:var(--card);border-radius:9px;font-weight:600;font-size:15px;padding:6px}
+.chip[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:var(--accbg)}
+.hint{color:var(--mute);font-size:15px;margin:8px 0 0}
+.hint.err{color:var(--warn)}
+.apps{display:flex;flex-wrap:wrap;gap:6px}
+.apps span{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--mute)}
+.amt{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 14px;margin-bottom:10px}
+.amt:focus-within{border-color:var(--acc)}
+.amt span{color:var(--mute)}
+.amt input{flex:1;border:0;background:none;outline:0;font-size:16px;padding:12px 0;min-height:46px}
+.sum{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.sum div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:15px}
+.sum div span{color:var(--mute)}
+.sum .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px;font-weight:600}
+.sum .tot span{color:var(--ink)}
+.go{width:100%;margin-top:18px;min-height:48px;border:0;border-radius:10px;background:var(--btn);color:var(--btnink);font-weight:600;font-size:16px}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.ghost{width:100%;margin-top:8px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:none;font-weight:600}
+
+/* langkah QRIS */
+.pay{text-align:center}
+.qrbox{margin:18px auto 12px;width:min(260px,100%);background:#fff;border-radius:14px;padding:14px;color:#111}
+.qrbox .brand{display:flex;justify-content:space-between;font-weight:700;font-size:13px;margin-bottom:6px}
+.qrbox img{width:100%;image-rendering:pixelated;display:block}
+.qrbox small{display:block;font-size:12px;color:#555;margin-top:6px}
+.big{font-size:32px;font-weight:700;line-height:1.1;margin:4px 0}
+.timer{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.steps{text-align:left;color:var(--mute);font-size:15px;padding-left:20px;margin:16px 0 0}
+.va{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px;text-align:left}
+.va b{font-size:20px;letter-spacing:.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.va button{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:40px;padding:0 12px;font-weight:600}
+.ok{width:64px;height:64px;border-radius:50%;background:var(--accbg);color:var(--acc);display:grid;place-items:center;margin:10px auto 0}
+@media(max-width:420px){.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}.m em{grid-column:2;text-align:left}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="top"><b>Billing</b><span class="demo">Contoh data · bukan transaksi asli</span></div>
+  <section class="bal">
+    <div><small>Available balance</small><strong id="balance">$12.40</strong></div>
+    <button class="open" id="openBtn" type="button">Add credit</button>
+  </section>
+  <section class="hist" id="hist"></section>
+</div>
+
+<div class="back" id="back">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <div class="head">
+      <div><h2 id="mTitle">Add credit</h2><p>Added to your balance once paid.</p></div>
+      <button class="x" id="closeBtn" type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+
+    <!-- Langkah 1: pilih metode & jumlah -->
+    <div id="form">
+      <h3>Pay with</h3>
+      <div role="radiogroup" aria-label="Payment method" id="methods"></div>
+      <div id="extra"></div>
+      <h3><label for="amount">Amount (USD)</label></h3>
+      <div class="amt"><span>$</span><input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+      <div class="grid four" id="presets"></div>
+      <p class="hint" id="range"></p>
+      <div class="sum" id="sum" hidden></div>
+      <button class="go" id="goBtn" type="button" disabled></button>
+    </div>
+
+    <!-- Langkah 2: instruksi pembayaran -->
+    <div id="pay" class="pay" hidden></div>
+  </div>
+</div>
+
+<script src="qrcode.js"></script>
+<script>
+{
+/* ================== KONFIGURASI — edit di sini ================== */
+let RATE = 16250;              // kurs cadangan; kalau server jalan, diambil dari /api/config (USD_IDR_RATE)
+const QR_MINUTES = 15;          // masa berlaku kode QRIS
+const METHODS = [
+  { id:'va',     name:'Virtual Account', note:'IDR bank transfer. Fee Rp4.000 + 1.5%.', min:1, max:1000,
+    fee:idr => 4000 + Math.ceil(idr*0.015), btn:'Get account number',
+    icon:'<path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3 3 8h18z"/>' },
+  { id:'qris',   name:'QRIS', isNew:true, note:'Scan with any e-wallet or banking app. No fee.', min:1, max:600,
+    fee:() => 0, btn:'Generate QRIS code',
+    icon:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>' },
+  { id:'crypto', name:'Crypto', note:'Network and provider fees apply.', min:5, max:1000,
+    fee:null, btn:'Continue to payment',
+    icon:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M7 15h4"/>' },
+];
+const BANKS = ['Mandiri','BNI','BRI','BSI','CIMB Niaga','Permata'];
+const QRIS_APPS = ['GoPay','OVO','DANA','ShopeePay','LinkAja','BCA mobile','Livin\u2019','BRImo'];
+const PRESETS = [10,25,50,100];
+
+/* QRIS dibuat oleh server.js (QRIS statis toko Anda + nominal + kode unik).
+   Kalau server tidak ada (mis. halaman dibuka tanpa backend), modal jalan dalam mode demo. */
+let DEMO = false;
+async function api(path, opt){
+  let r;
+  try{ r = await fetch(path, { headers:{'content-type':'application/json'}, ...opt }); }
+  catch(e){ return null; }                                  // tidak ada server -> demo
+  if(r.status === 404 && !path.startsWith('/api/topup/')) return null;
+  const j = await r.json().catch(()=>null);
+  if(!j && !r.ok) return null;
+  if(!r.ok) throw new Error(j.error || 'Request failed');
+  return j;
+}
+async function createPayment(p){
+  const ref = 'DEMO-' + Date.now().toString(36).toUpperCase();
+  if(p.method==='qris'){
+    const res = !DEMO && await api('/api/topup/qris', { method:'POST', body:JSON.stringify({ amountUsd:p.amountUsd }) });
+    if(res) return res;
+    DEMO = true;
+    const code = 1 + Math.floor(Math.random()*999);
+    return { ref, demo:true, merchant:'Your Store', base_idr:p.amountIdr, unique_code:code, total_idr:p.amountIdr+code,
+      qr_string:'DEMO-QRIS|'+ref+'|NOT-A-REAL-PAYMENT', expires_at:Date.now()+QR_MINUTES*60000 };
+  }
+  /* Virtual Account & Crypto masih contoh — sambungkan ke penyedia Anda bila perlu. */
+  await new Promise(r=>setTimeout(r,400));
+  if(p.method==='va') return { ref, demo:true, va_number:'8808' + String(Math.floor(Math.random()*1e12)).padStart(12,'0'), bank:p.bank };
+  return { ref, demo:true, checkout_url:'#' };
+}
+async function checkStatus(ref){
+  if(DEMO || ref.startsWith('DEMO-')) return 'pending';
+  const r = await api('/api/topup/' + encodeURIComponent(ref));
+  return r ? r.status : 'pending';
+}
+/* ================================================================ */
+
+const $ = id => document.getElementById(id);
+const usd = n => '$' + n.toFixed(2);
+const rp = n => 'Rp' + Math.round(n).toLocaleString('id-ID');
+let state = { method:'qris', bank:null, amount:'', balance:12.40 };
+let timer = null, poll = null;
+const hist = [['Top-up · Virtual Account BNI','+$25.00'],['API usage · Dec 16','−$3.12'],['API usage · Dec 15','−$9.48']];
+
+const icon = p => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const cur = () => METHODS.find(m=>m.id===state.method);
+
+function renderHist(){
+  $('hist').innerHTML = hist.length ? hist.map(([a,b])=>`<div><span>${a}</span><b>${b}</b></div>`).join('') : '<div><span>No top-ups yet.</span></div>';
+  $('balance').textContent = usd(state.balance);
+}
+
+function render(){
+  const m = cur();
+  $('methods').innerHTML = METHODS.map(x=>`
+    <button type="button" class="m" role="radio" aria-checked="${x.id===state.method}" data-m="${x.id}" id="m-${x.id}">
+      ${icon(x.icon)}<b>${x.name}${x.isNew?'<span class="tag">New</span>':''}</b><em>From $${x.min}</em><span>${x.note}</span>
+    </button>`).join('');
+
+  if(m.id==='va') $('extra').innerHTML = `<h3>Bank</h3><div class="grid">${BANKS.map(b=>
+      `<button type="button" class="chip" aria-pressed="${state.bank===b}" data-b="${b}">${b}</button>`).join('')}</div>
+      <p class="hint">Choose the bank you will pay with.</p>`;
+  else if(m.id==='qris') $('extra').innerHTML = `<h3>Works with</h3><div class="apps">${QRIS_APPS.map(a=>`<span>${a}</span>`).join('')}</div>
+      <p class="hint">Paid in rupiah. One code, any QRIS app.</p>`;
+  else $('extra').innerHTML = '';
+
+  $('presets').innerHTML = PRESETS.map(p=>`<button type="button" class="chip" data-p="${p}" aria-pressed="${Number(state.amount)===p}">$${p}</button>`).join('');
+  $('amount').value = state.amount;
+  update();
+}
+
+function update(){
+  const m = cur(), a = parseFloat(state.amount) || 0;
+  const bad = a && (a < m.min || a > m.max);
+  $('range').textContent = bad ? `${m.name} accepts $${m.min} to $${m.max.toLocaleString('en-US')}.` : `Enter $${m.min} to $${m.max.toLocaleString('en-US')}.`;
+  $('range').className = 'hint' + (bad ? ' err' : '');
+  document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed', Number(b.dataset.p)===a));
+
+  const s = $('sum');
+  if(m.fee && a && !bad){
+    const idr = Math.ceil(a*RATE), fee = m.fee(idr);
+    s.hidden = false;
+    s.innerHTML = m.id==='qris'
+      ? `<div><span>${usd(a)} × ${rp(RATE)}</span><b>${rp(idr)}</b></div>
+         <div><span>Unique code</span><b>+ Rp1–999</b></div>
+         <div class="tot"><span>You pay about</span><b>${rp(idr)}</b></div>`
+      : `<div><span>${usd(a)} × ${rp(RATE)}</span><b>${rp(idr)}</b></div>
+         <div><span>Fee</span><b>${rp(fee)}</b></div>
+         <div class="tot"><span>You pay</span><b>${rp(idr+fee)}</b></div>`;
+  } else s.hidden = true;
+
+  $('goBtn').textContent = m.btn;
+  $('goBtn').disabled = !a || bad || (m.id==='va' && !state.bank);
+}
+
+async function submit(){
+  const m = cur(), a = parseFloat(state.amount), idr = Math.ceil(a*RATE), fee = m.fee ? m.fee(idr) : 0;
+  $('goBtn').disabled = true; $('goBtn').textContent = 'Creating…';
+  let res;
+  try{ res = await createPayment({ method:m.id, bank:state.bank, amountUsd:a, amountIdr:idr, feeIdr:fee, totalIdr:idr+fee }); }
+  catch(e){ $('range').textContent = e.message; $('range').className = 'hint err'; update(); $('range').textContent = e.message; $('range').className = 'hint err'; return; }
+  $('form').hidden = true; $('pay').hidden = false;
+  const sim = res.demo ? '<button class="ghost" id="sim" type="button">Simulate successful payment (demo)</button>' : '';
+
+  if(m.id==='qris'){
+    let src = '';
+    try{ const q = qrcode(0,'M'); q.addData(res.qr_string); q.make(); src = q.createDataURL(6,2); }catch(e){}
+    const total = res.total_idr, code = String(res.unique_code).padStart(3,'0');
+    const b = document.createElement('span'); b.textContent = res.merchant || 'QRIS';
+    $('pay').innerHTML = `
+      <p class="hint">Scan to pay · <span id="ref"></span></p>
+      <div class="qrbox"><div class="brand"><span>QRIS</span><span id="mer"></span></div>
+        ${src ? `<img src="${src}" alt="QRIS code for ${rp(total)}">` : '<p>QR unavailable</p>'}
+        ${res.demo ? '<small>Demo code · not a real payment</small>' : ''}</div>
+      <div class="big">${rp(total)}</div>
+      <p class="hint" style="margin:0 0 10px">${usd(a)} credit · includes unique code ${code}. Pay this exact amount.</p>
+      <span class="timer" id="timer"></span>
+      <ol class="steps"><li>Open any e-wallet or mobile banking app.</li><li>Choose Scan / QRIS and point it at the code.</li><li>Make sure the amount is ${rp(total)}, then confirm.</li><li>Credit is added once we verify the payment, usually within a few minutes.</li></ol>
+      <button class="go" id="chk" type="button">I've paid — check status</button>
+      ${sim}
+      <button class="ghost" id="bk" type="button">Change method</button>
+      <p class="hint" id="st"></p>`;
+    $('ref').textContent = res.ref; $('mer').textContent = res.merchant || '';
+    startTimer(res.expires_at);
+    const check = async manual=>{
+      if(manual) $('st').textContent = 'Checking…';
+      const s = await checkStatus(res.ref).catch(()=> 'pending');
+      if(!$('st')) return;
+      if(s==='paid') return success(a,'QRIS');
+      if(s==='rejected') $('st').textContent = 'Payment was not found. Contact support with ref ' + res.ref + '.';
+      else if(manual) $('st').textContent = 'Waiting for confirmation. You can close this; credit will still be added once verified.';
+    };
+    $('chk').onclick = ()=>check(true);
+    if(!res.demo) poll = setInterval(()=>check(false), 5000);
+    if(res.demo) $('sim').onclick = ()=>success(a,'QRIS');
+  } else if(m.id==='va'){
+    $('pay').innerHTML = `
+      <p class="hint">Transfer to this ${res.bank} virtual account · ${res.ref}</p>
+      <div class="va"><b id="vaNum">${res.va_number}</b><button type="button" id="cp">Copy</button></div>
+      <div class="big" style="margin-top:16px">${rp(idr+fee)}</div>
+      <p class="hint">Pay the exact amount. Credit is added automatically.</p>
+      ${sim}
+      <button class="ghost" id="bk" type="button">Change method</button>`;
+    $('cp').onclick = async e=>{ try{ await navigator.clipboard.writeText(res.va_number); e.target.textContent='Copied'; }catch(_){ e.target.textContent='Select & copy'; } };
+    $('sim').onclick = ()=>success(a,'Virtual Account '+res.bank);
+  } else {
+    $('pay').innerHTML = `<p class="hint">Your crypto provider's checkout opens here (${res.ref}).</p>
+      ${sim}
+      <button class="ghost" id="bk" type="button">Change method</button>`;
+    $('sim').onclick = ()=>success(a,'Crypto');
+  }
+  $('bk').onclick = back;
+}
+
+function startTimer(end){
+  clearInterval(timer);
+  const tick = ()=>{ const t = Math.max(0, end-Date.now()), mm = Math.floor(t/60000), ss = Math.floor(t/1000)%60;
+    const el = $('timer'); if(!el) return clearInterval(timer);
+    el.textContent = t ? `Expires in ${mm}:${String(ss).padStart(2,'0')}` : 'Code expired — generate a new one';
+    if(!t){ clearInterval(timer); clearInterval(poll); $('chk').disabled = true; } };
+  tick(); timer = setInterval(tick, 1000);
+}
+
+function success(a, via){
+  clearInterval(timer); clearInterval(poll);
+  state.balance += a; hist.unshift(['Top-up · '+via, '+'+usd(a)]); renderHist();
+  $('pay').innerHTML = `<div class="ok"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 5 5 9-10"/></svg></div>
+    <div class="big" style="margin-top:12px">${usd(a)} added</div><p class="hint">New balance ${usd(state.balance)}</p>
+    <button class="go" id="done" type="button">Done</button>`;
+  $('done').onclick = close;
+}
+
+function back(){ clearInterval(timer); clearInterval(poll); $('pay').hidden = true; $('form').hidden = false; update(); }
+function close(){ $('back').hidden = true; back(); }
+function open(){ $('back').hidden = false; }
+
+$('methods').onclick = e=>{ const b = e.target.closest('[data-m]'); if(!b) return; state.method = b.dataset.m; render(); $('m-'+state.method).focus(); };
+$('extra').onclick = e=>{ const b = e.target.closest('[data-b]'); if(!b) return; state.bank = b.dataset.b; render(); };
+$('presets').onclick = e=>{ const b = e.target.closest('[data-p]'); if(!b) return; state.amount = b.dataset.p; $('amount').value = state.amount; update(); };
+$('amount').oninput = e=>{ state.amount = e.target.value.replace(/[^\d.]/g,''); if(e.target.value!==state.amount) e.target.value = state.amount; update(); };
+$('goBtn').onclick = submit;
+$('closeBtn').onclick = close;
+$('openBtn').onclick = open;
+$('back').onclick = e=>{ if(e.target.id==='back') close(); };
+addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('back').hidden) close(); });
+
+/* simpan pilihan agar tidak hilang saat halaman dimuat ulang */
+const hot = window.claude?.hot;
+hot?.snapshot(()=>({method:state.method, bank:state.bank, amount:state.amount}));
+const boot = async d=>{
+  Object.assign(state, d && d.method ? d : {amount:'25'}); renderHist(); render();
+  const c = await api('/api/config').catch(()=>null);
+  if(!c){ DEMO = true; return; }
+  document.querySelector('.demo').hidden = true;
+  RATE = c.rate; const q = METHODS.find(x=>x.id==='qris'); q.min = c.minUsd; q.max = c.maxUsd;
+  if(!c.qris) METHODS.splice(METHODS.indexOf(q),1), state.method==='qris' && (state.method='va');
+  const b = await api('/api/balance').catch(()=>null);
+  if(b){ state.balance = b.balance; hist.length = 0; b.history.forEach(t=>hist.push(['Top-up · QRIS', '+'+usd(t.amount_usd)])); }
+  renderHist(); render();
+};
+hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Konfirmasi top-up QRIS</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f4,#0b0d0e);--panel:light-dark(#fff,#141719);--line:light-dark(#dfe4e2,#2a2f33);--ink:light-dark(#101415,#eceff0);--mute:light-dark(#5d6669,#949ca0);--acc:light-dark(#08875a,#22d48f);--bad:light-dark(#b42318,#ff7a6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:24px 16px}
+h1{font-size:28px;margin:0 0 4px}
+p{color:var(--mute);margin:0 0 16px}
+form,.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+input,select,button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px}
+input{flex:1;min-width:200px}
+button{font-weight:600;cursor:pointer}
+.ok{background:var(--acc);color:#fff;border-color:var(--acc)}
+.no{color:var(--bad)}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+td b{font-variant-numeric:tabular-nums}
+.s{border-radius:999px;padding:2px 10px;font-size:13px;border:1px solid var(--line)}
+.s.paid{color:var(--acc);border-color:var(--acc)}.s.rejected{color:var(--bad)}
+#msg{min-height:24px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Konfirmasi top-up QRIS</h1>
+  <p>Cocokkan total (termasuk kode unik) dengan uang masuk di aplikasi merchant QRIS Anda, lalu tekan Konfirmasi.</p>
+  <form id="login"><input id="key" type="password" placeholder="ADMIN_KEY" autocomplete="current-password" aria-label="Kunci admin"><button type="submit">Masuk</button></form>
+  <div class="bar"><select id="filter" aria-label="Filter status"><option value="pending">Menunggu</option><option value="expired">Kedaluwarsa</option><option value="paid">Lunas</option><option value="rejected">Ditolak</option><option value="">Semua</option></select><button id="reload" type="button">Muat ulang</button></div>
+  <div id="msg" role="status"></div>
+  <div class="scroll"><table><thead><tr><th>Ref</th><th>Waktu</th><th>User</th><th>Kredit</th><th>Total bayar</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const rp = n => 'Rp' + Number(n).toLocaleString('id-ID');
+let key = sessionStorage.getItem('ak') || '';
+const label = { pending:'Menunggu', expired:'Kedaluwarsa', paid:'Lunas', rejected:'Ditolak' };
+
+function cell(text, cls){ const td = document.createElement('td'); if(cls){ const s = document.createElement(cls==='b'?'b':'span'); if(cls!=='b') s.className = cls; s.textContent = text; td.append(s); } else td.textContent = text; return td; }
+
+async function api(path, opt = {}){
+  const r = await fetch(path, { ...opt, headers:{ 'x-admin-key':key, 'content-type':'application/json' } });
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function load(){
+  if(!key){ $('msg').textContent = 'Masukkan ADMIN_KEY.'; return; }
+  try{
+    const list = await api('/api/admin/topups'), f = $('filter').value;
+    const rows = list.filter(t => !f || t.status === f);
+    $('rows').replaceChildren(...rows.map(t => {
+      const tr = document.createElement('tr');
+      tr.append(cell(t.ref), cell(new Date(t.created_at).toLocaleString('id-ID')), cell(t.user), cell('$' + t.amount_usd.toFixed(2)),
+        cell(rp(t.total_idr), 'b'), cell(label[t.status] || t.status, 's ' + t.status));
+      const td = document.createElement('td');
+      if(t.status === 'pending' || t.status === 'expired'){
+        const ok = Object.assign(document.createElement('button'), { className:'ok', textContent:'Konfirmasi' });
+        ok.onclick = () => act(t, 'confirm');
+        const no = Object.assign(document.createElement('button'), { className:'no', textContent:'Tolak' });
+        no.onclick = () => act(t, 'reject');
+        td.append(ok, ' ', no);
+      }
+      tr.append(td); return tr;
+    }));
+    $('msg').textContent = rows.length ? '' : 'Tidak ada transaksi.';
+  }catch(e){ $('msg').textContent = e.message; }
+}
+
+async function act(t, a){
+  try{ await api(`/api/admin/topups/${encodeURIComponent(t.ref)}/${a}`, { method:'POST' }); $('msg').textContent = `${t.ref} ${a==='confirm'?'dikonfirmasi':'ditolak'}.`; load(); }
+  catch(e){ $('msg').textContent = e.message; }
+}
+
+$('login').onsubmit = e => { e.preventDefault(); key = $('key').value.trim(); sessionStorage.setItem('ak', key); $('key').value = ''; load(); };
+$('filter').onchange = load;
+$('reload').onclick = load;
+setInterval(load, 15000);
+load();
+}
+</script>
+</body>
+</html>
